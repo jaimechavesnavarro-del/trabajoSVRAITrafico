@@ -1,5 +1,9 @@
+### Archivo donde se definen las funciones necesarias para simular los distintos modelos
+
 import matplotlib.pyplot as plt
 from agentes import generar_vehiculos_por_tick
+import time
+import random
 import numpy as np
 
 
@@ -21,7 +25,7 @@ def paso_simulacion(model,ratio_aparicion,intentos_generacion_por_tick,visualiza
     if model.hay_choque:
         return True
 
-def cálculo_métricas(model,mostrar_resultados=False):
+def cálculo_métricas(model,tiempo_ejecucion,mostrar_resultados=False):
     """
     Cálcular las métricas y mostrarlas si mostrar_resultados=True
     """
@@ -76,6 +80,8 @@ def cálculo_métricas(model,mostrar_resultados=False):
         "vehiculos_no_finalizados": num_vehiculos_no_finalizados,
         "num_choques": numero_choques,
         "vehiculos_totales": num_vehiculos_finalizados + num_vehiculos_no_finalizados,
+        "tiempo_ejecucion": tiempo_ejecucion,
+        "mensajes_enviados": getattr(model, "contador_mensajes", 0),
     }
 
     # Imprimimos las métricas en pantalla si está activo mostrar_resultados
@@ -90,13 +96,16 @@ def cálculo_métricas(model,mostrar_resultados=False):
         print("Numero de vehículos que aún estan cruzando:", num_vehiculos_no_finalizados)
         print("Ha habido choque:", model.hay_choque)
         print("Total de vehículos:", num_vehiculos_finalizados + num_vehiculos_no_finalizados)
+        print("Tiempo de ejecución:", round(metricas["tiempo_ejecucion"],4), "segundos")
+        print("Mensajes enviados", metricas["mensajes_enviados"])
     return metricas
 
 def simulacion(model,ratio_aparicion,tiempo_simulacion,visualizar,
                intentos_generacion_por_tick,mostrar_resultados=True):
     """
-    Simular `tiempo_simulació` veces los pasos de un modelo
+    Simular `tiempo_simulacion` veces los pasos de un modelo
     """
+    t_inicial = time.perf_counter()
     # Si la visualización está activa mostramos el plot inicial
     if visualizar:
         plt.ion()
@@ -117,17 +126,24 @@ def simulacion(model,ratio_aparicion,tiempo_simulacion,visualizar,
     # Añadimos al final de la simulación los tiempos de los que no han acabado de cruzar
     for agent in model.agents:
         model.tiempos_paso_no_finalizados.append(agent.tiempo_en_interseccion)
+    tiempo_ejecucion = time.perf_counter()-t_inicial
 
-    return cálculo_métricas(model,mostrar_resultados)
+    return cálculo_métricas(model,tiempo_ejecucion,mostrar_resultados)
     
 def simulaciones_repetidas(modelo,n,ratio_aparicion,tiempo_simulacion,
-                           intentos_generacion_por_tick,visualizar=False):
+                           intentos_generacion_por_tick,semilla=42,visualizar=False):
     """
     Realizar n simulaciones independientes y obtener las medias de sus métricas
     """
-    resultados = [simulacion(modelo.nueva_instancia(),ratio_aparicion,tiempo_simulacion,
-                             visualizar,intentos_generacion_por_tick,mostrar_resultados=False)
-        for _ in range(n)]
+    resultados = []
+
+    for indice_simulacion in range(n):
+
+        random.seed(semilla + indice_simulacion)
+
+        resultado = simulacion(modelo.nueva_instancia(),ratio_aparicion,tiempo_simulacion,
+                               visualizar,intentos_generacion_por_tick,mostrar_resultados=False)
+        resultados.append(resultado)
 
     etiquetas = {"tiempo_medio_finalizados": "Tiempo medio en interseccion (Finalizados)",
         "tiempo_medio_no_finalizados": "Tiempo medio en interseccion (No Finalizados)",
@@ -136,12 +152,15 @@ def simulaciones_repetidas(modelo,n,ratio_aparicion,tiempo_simulacion,
         "vehiculos_finalizados": "Numero de vehiculos que han cruzado",
         "vehiculos_no_finalizados": "Numero de vehículos que aún estan cruzando",
         "num_choques": "Número de choques",
-        "vehiculos_totales": "Total de vehículos"}
+        "vehiculos_totales": "Total de vehículos",
+        "tiempo_ejecucion": "Tiempo de ejecucion",
+        "mensajes_enviados": "Mensajes enviados"}
     resumen = {}
     for metrica, etiqueta in etiquetas.items():
         valores = [resultado[metrica]for resultado in resultados if resultado[metrica] is not None]
         if valores:
-            media = round(float(np.mean(valores)),2)
+            precision = 6 if metrica == "num_choques" else 2
+            media = round(float(np.mean(valores)),precision)
             desviacion_tipica = round(float(np.std(valores)),2)
         else:
             media = None

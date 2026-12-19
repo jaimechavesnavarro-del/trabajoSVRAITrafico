@@ -1,3 +1,6 @@
+### Archivo donde se definen todos los agentes de los distintos modelos, la estructura de
+# los mensajes para el modelo con comunicación y las funciones que generan los vehículos en 
+# los modelos
 from mesa import Agent
 import networkx as nx
 import random
@@ -323,6 +326,10 @@ class Vehículo_Agente_Comunicacion(Vehiculo):
         el tick en el que ha sido enviado
         """
         mensaje = Mensaje(self,receptor,tipo,contenido,tick_envio)
+        # Aumentamos el número de mensajes que ha habido en la red
+        self.model.contador_mensajes += 1
+
+        # Enviamos el mensaje al receptor
         receptor.recibir_mensaje(mensaje)
 
     def step(self):
@@ -403,103 +410,6 @@ class Vehículo_Agente_Comunicacion(Vehiculo):
             self.enviar_mensaje(self.coordinador,"finalizado",True,self.tiempo_en_interseccion+self.tick_creacion)
         return choque
 
-class CoordinadorCentralV1:
-    """
-    Clase que actúa como coordinadora en el modelo con comunicación
-    """
-    def __init__(self,model):
-        """
-        Inicialización de la clase
-        """
-        # Asociamos al coordinador un modelo
-        self.model = model
-        # Atributo que guarda el historial de mensajes que son relevantes, los antiguos
-        # se van borrando. Los mensajes están ordenados por agente que lo manda y por tipo de mensaje
-        self.historial_mensajes = {}
-        # Atributo para llevar la cuenta de cuantos vehículos hay en la intersección en ese momento
-        self.numero_vehiculos_en_interseccion = 0
-
-        # Atributo para guardar el tick actual
-        self.tick_actual = 0
-
-        # Atributo que guarda el numero máximo de vehiculos que permite entrar el coordinador
-        # en la intersección
-        self.max_vehiculos_en_interseccion = model.max_vehiculos_interseccion
-
-    def recibir_mensaje(self, mensaje):
-        """
-        Recibir un mensaje de otro agente (un vehículo) y guardarlo en el historial
-        """
-        # Obtenemos el vehículo emisor, el tipo de mensaje y el contenido
-        vehiculo = mensaje.emisor
-        tipo = mensaje.tipo_mensaje
-        contenido = mensaje.contenido
-
-        # Si el mensaje es tipo finalizado borra del historial toda la info
-        # asociada a ese vehículo, ya que ha acabado de cruzar
-        if tipo == "finalizado":
-            self.historial_mensajes.pop(vehiculo)
-            return
-
-        # Si no tiene todavía nada de ese vehículo guarda el mensaje con 
-        # tipo:contenido
-        if vehiculo not in self.historial_mensajes:
-            self.historial_mensajes[vehiculo] = {tipo:contenido}
-            return
-        # Si ya tenía información de ese vehículo la guarda en su diccionario correspondiente.
-        # Sobreescribe mensajes del mismo tipo antiguos.
-        self.historial_mensajes[vehiculo][tipo] = contenido
-
-    def enviar_mensaje(self,receptor,contenido,tick_envio):
-        """ 
-        Envía un mensaje a un receptor. También se guarda el tick de envío
-        """
-        mensaje = Mensaje(self,receptor,None,contenido,tick_envio)
-        receptor.recibir_mensaje(mensaje)
-
-    def buscar_agente_mas_antiguo_en_espera(self):
-        """
-        Devolver al agente de los que están esperando paso para cruzar la intersección que más
-        tiempo lleve circulando en el modelo
-        """
-        # Filtra los agentes que están en espera
-        agentes_en_espera = [vehiculo for vehiculo in self.historial_mensajes if 
-                             vehiculo.esperando_paso()]
-        if not agentes_en_espera:
-            return None
-
-        # Devuelve el que le mandara un mensaje de entrada en red más antiguo,
-        # que será el que más lleve en el modelo.
-        return min(agentes_en_espera,
-                    key=lambda agente: self.historial_mensajes[agente]["entrada en red"])
-
-    def calcular_vehiculos_interseccion(self):
-        """
-        Calcular el número de vehículos que hay en la intersección a partir de los mensajes de posición 
-        que tiene en su historial
-        """
-        # Nos quedamos solo con los mensajes de tipo posición del historial
-        posiciones = (mensajes.get("posicion") for mensajes in self.historial_mensajes.values())
-        # Calculamos cuantas posiciones hay en las casillas de la intersección
-        return sum (posicion in self.model.intersection_cells for posicion in posiciones)
-    
-    def step(self):
-        """ 
-        Función step del agente
-        """
-        vehiculos_en_interseccion = self.calcular_vehiculos_interseccion()
-        # Mientras la intersección no esté llena. Tiene en cuenta a cuantos les ha dado paso
-        # en ese turno
-        while vehiculos_en_interseccion<self.max_vehiculos_en_interseccion:
-            # Busca el agente más antiguo en espera
-            agente_mas_antiguo = self.buscar_agente_mas_antiguo_en_espera()
-            # Le da paso
-            if agente_mas_antiguo is None:
-                break
-            self.enviar_mensaje(agente_mas_antiguo,"Dar paso",self.tick_actual)
-            vehiculos_en_interseccion += 1
-        self.tick_actual += 1
-
 class CoordinadorCentral:
     """
     Clase que actúa como coordinadora en el modelo con comunicación
@@ -519,10 +429,6 @@ class CoordinadorCentral:
         # Atributo para guardar el tick actual
         self.tick_actual = 0
 
-        # Atributo que guarda el numero máximo de vehiculos que permite entrar el coordinador
-        # en la intersección
-        self.max_vehiculos_en_interseccion = model.max_vehiculos_interseccion
-
     def recibir_mensaje(self, mensaje):
         """
         Recibir un mensaje de otro agente (un vehículo) y guardarlo en el historial
@@ -551,7 +457,11 @@ class CoordinadorCentral:
         """ 
         Envía un mensaje a un receptor. También se guarda el tick de envío
         """
-        mensaje = Mensaje(self,receptor,None,contenido,tick_envio)
+        mensaje = Mensaje(self,receptor,"orden",contenido,tick_envio)
+        # Aumentamos el número de mensajes que ha habido en la red
+        self.model.contador_mensajes += 1
+
+        # Enviamos el mensaje al receptor
         receptor.recibir_mensaje(mensaje)
 
     def buscar_agente_mas_antiguo_en_espera(self,antiguedad=0):
@@ -565,10 +475,12 @@ class CoordinadorCentral:
         if not agentes_en_espera:
             return None
 
-        # Devuelve el que le mandara un mensaje de entrada en red más antiguo,
-        # que será el que más lleve en el modelo.
+        # Los ordena según cuando le mandaran el mensaje de que han entrado en la red, de más
+        # antiguo a más nuevo
         ordenados = sorted(agentes_en_espera,
                     key=lambda agente: self.historial_mensajes[agente]["entrada en red"])
+
+        # Devuelve el que esté en la posición antiguedad 
         if antiguedad>=len(ordenados):
             return None
         return ordenados[antiguedad]
@@ -592,9 +504,11 @@ class CoordinadorCentral:
         """
         # Nos quedamos solo con los mensajes de tipo ruta del historial
         rutas = (mensajes.get("ruta") for mensajes in self.historial_mensajes.values())
+        # Y con las posiciones para pode filtrar aquellos que estén en la intersección
         posiciones = (mensajes.get("posicion") for mensajes in self.historial_mensajes.values())
         rutas_posiciones = zip(rutas,posiciones)
-        # Calculamos cuantas posiciones hay en las casillas de la intersección
+
+        # Devuelve las rutas de aquellos vehículos que en ese momento están en la intersección
         return [ruta for ruta,posicion in rutas_posiciones if posicion in self.model.intersection_cells]
     
     def step(self):
@@ -602,16 +516,24 @@ class CoordinadorCentral:
         Función step del agente
         """
         rutas_interseccion = self.obtener_rutas_vehiculos_interseccion()
+
+        # Número de veces que ha probado una ruta y ha sido incompatible
         intentos_fallidos = 0
         while intentos_fallidos < 3:
             agente_mas_antiguo = self.buscar_agente_mas_antiguo_en_espera(intentos_fallidos)
+            # Si no hay agente más antiguo es que no hay más agentes esperando, por lo que no hace nada
             if not agente_mas_antiguo:
                 break
+
+            # Compara la ruta del agente más antiguo con las de los vehículos de la intersección
             ruta = agente_mas_antiguo.ruta
+
             if self.rutas_compatibles(ruta,rutas_interseccion):
+                # Si la ruta es compatible le da paso
                 self.enviar_mensaje(agente_mas_antiguo,"Dar paso",self.tick_actual)
                 rutas_interseccion.append(ruta)
             else:
+                # Si no, lo cuenta como intento fallido
                 intentos_fallidos += 1
         self.tick_actual += 1
 
@@ -631,8 +553,7 @@ class Mensaje:
 
 
     
-            
-
+## Funciones para generar vehículos
 def generar_vehiculos_por_tick(model,ratio_aparicion,intentos_generacion_por_tick=1,tick_creacion=0):
     """ 
     Intentar generar 'intentos_generacion_por_tick' vehiculos con una probabilidad

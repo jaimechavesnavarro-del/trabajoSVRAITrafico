@@ -1,6 +1,7 @@
+### Archivo donde se crean los tres modelos que simulan el entorno de la intersección
+
 import mesa
 import networkx as nx
-import random
 import numpy as np
 import matplotlib.pyplot as plt
 from agentes import (Vehiculo_Semaforos,Vehículo_Agente_Reactivo,
@@ -315,9 +316,11 @@ class TrafficModel(mesa.Model):
         """
         Dibujar el modelo
         """
+        # Inicializar el gráfico si no existe
         if not hasattr(self, "plot_vehicle_artist"):
             self._initialize_plot()
 
+        # Actualizar los colores de los semáforos, si hay alguno
         signal_colors = [
             "red" if self.graph.nodes[node]["traffic_light"] == "red"
             else "lime" if self.graph.nodes[node]["traffic_light"] == "green"
@@ -326,6 +329,7 @@ class TrafficModel(mesa.Model):
         ]
         self.plot_signal_artist.set_facecolors(signal_colors)
 
+        # Dibujamos los vehículos según su destino
         vehicles = [
             vehicle for vehicle in self.agents
             if vehicle.posicion is not None
@@ -338,6 +342,8 @@ class TrafficModel(mesa.Model):
         offsets = np.asarray(positions, dtype=float).reshape((-1, 2))
         self.plot_vehicle_artist.set_offsets(offsets)
         self.plot_vehicle_artist.set_facecolors(colors)
+
+        # Actualizar el titulo con el contador de vehiculos y el tick de la simulación
         self.plot_title.set_text(
             f"Simulación de tráfico - Tick: {self.time}\n"
             f"Vehículos: {self.contador_vehiculos}"
@@ -390,9 +396,7 @@ class TrafficModelSemaforos(TrafficModel):
         self.contador_fase = 0
         self.fases_semaforo = []
         super().__init__(size,numero_carriles,movimientos_por_carril,nombre)
-
-
-  
+ 
     def añadir_vehiculo(self, posicion_inicial, destino,tick_creacion):
         """
         Añadir un agente del tipo Vehículo_Semaforos al modelo
@@ -583,7 +587,6 @@ class TrafficModelReactivo(TrafficModel):
         super().__init__(size,numero_carriles,movimientos_por_carril,nombre)
         # Y uno para indicar desde donde esperan a poder pasar los agentes
 
-
     def añadir_vehiculo(self, posicion_inicial, destino,tick_creacion):
         """
         Añadir un agente al modelo de la clase Vehículo_Agente_reactivo
@@ -679,19 +682,19 @@ class TrafficModelComunicacion(TrafficModel):
     Clase hija de TrafficModel que modela la intersección con agentes reactivos y capaces de comunicarse
     con un coordinador central
     """
-    def __init__(self,size=22,numero_carriles=1,movimientos_por_carril=None,max_vehiculos_interseccion=1,
-                 nombre="modelo"):
+    def __init__(self,size=22,numero_carriles=1,movimientos_por_carril=None,nombre="modelo"):
         """
         Inicialización de la clase
         """
         # Además de los atributos de la clase padre añadimos el coordinador con el que se comunican los
         # agentes y cuantos vehiculos deja pasar a la vez el coordinador
-        self.max_vehiculos_interseccion = max_vehiculos_interseccion
         self.coordinador = CoordinadorCentral(self)
+
+        # Atributo que cuenta el númerp de mensajes que se han enviado/recibido en total
+        self.contador_mensajes = 0
 
         super().__init__(size=size,numero_carriles=numero_carriles,movimientos_por_carril=movimientos_por_carril,
                        nombre=nombre)
-
         
     def añadir_vehiculo(self, posicion_inicial, destino,tick_creacion):
         """
@@ -766,13 +769,11 @@ class TrafficModelComunicacion(TrafficModel):
             *((maximo_vertical + 1, y) for y in self.carriles_oeste),
         }
 
-
     def _configurar_control(self):
         """
         Añadir a los atributos las casillas de observación
         """
         self.casillas_observacion = self._crear_casillas_observacion()
-
 
     def nueva_instancia(self):
         """
@@ -780,7 +781,6 @@ class TrafficModelComunicacion(TrafficModel):
         """
         return type(self)(size=self.size,
             numero_carriles=self.numero_carriles,
-            max_vehiculos_interseccion=self.max_vehiculos_interseccion,
             movimientos_por_carril=self.movimientos_por_carril,
             nombre=self.nombre)
 
